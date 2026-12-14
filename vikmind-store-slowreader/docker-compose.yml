@@ -7,10 +7,47 @@ services:
       APP_HOST: vikmind-store-slowreader_server_1
       APP_PORT: 2553
 
+  # Slow Reader 0.20261212.0 moved to PGlite 0.6 (PostgreSQL 19), which cannot
+  # open PostgreSQL 18 files. Dump with old PGlite, restore with new, keep backup.
+  migrate:
+    image: node:24.24.0-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4
+    entrypoint: ["/bin/sh", "-euc"]
+    command:
+      - |
+        [ "$$(cat /app/data/PG_VERSION 2>/dev/null)" = 18 ] || exit 0
+        echo "Migrating database from PostgreSQL 18 to 19"
+        rm -rf /app/data-pg19 /tmp/m
+        mkdir -p /tmp/m/old /tmp/m/new
+        npm i -q --prefix /tmp/m/old @electric-sql/pglite@0.5.17 @electric-sql/pglite-tools@0.4.17
+        npm i -q --prefix /tmp/m/new @electric-sql/pglite@0.6.2
+        cd /tmp/m/old && node --input-type=module -e "
+          import { PGlite } from '@electric-sql/pglite'
+          import { pgDump } from '@electric-sql/pglite-tools/pg_dump'
+          import { writeFile } from 'node:fs/promises'
+          let pg = new PGlite('/app/data')
+          await writeFile('/tmp/m/dump.sql', await (await pgDump({ pg })).text())
+          await pg.close()
+        "
+        cd /tmp/m/new && node --input-type=module -e "
+          import { PGlite } from '@electric-sql/pglite'
+          import { readFile } from 'node:fs/promises'
+          let pg = new PGlite('/app/data-pg19')
+          await pg.exec(await readFile('/tmp/m/dump.sql', 'utf8'))
+          await pg.close()
+        "
+        mv /app/data /app/data-pg18-backup
+        mv /app/data-pg19 /app/data
+        echo "Done, old database is in data-pg18-backup"
+    volumes:
+      - ${APP_DATA_DIR}:/app
+
   # The image runs as user 65532, but Umbrel creates the data folder as user 1000
   init:
     image: busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
     command: chown -R 65532:65532 /data
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
     volumes:
       - ${APP_DATA_DIR}/data:/data
 
