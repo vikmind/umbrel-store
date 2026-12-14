@@ -24,7 +24,8 @@ jobs:
           latest=$(gh release view -R hplush/slowreader --json tagName -q .tagName)
           current=$(grep -oP '^version: "\K[^"]+' $APP/umbrel-app.yml)
           echo "current=$current latest=$latest"
-          [ "$latest" = "$current" ] && exit 0
+          # Store may bump patch on its own (0.20261212.1), so update only to newer releases
+          [ "$(printf '%s\n' "$latest" "$current" | sort -V | tail -1)" = "$current" ] && exit 0
           branch="update-slowreader-$latest"
           git ls-remote --exit-code origin "$branch" >/dev/null && { echo "PR branch exists"; exit 0; }
 
