@@ -52,7 +52,7 @@ services:
       - ${APP_DATA_DIR}/data:/data
 
   server:
-    image: ghcr.io/hplush/slowreader:0.20261212.0@sha256:c7736e333473bcc7f37babf975a605249f2ea34f8da42876b995e8ef369b1ffb
+    image: ghcr.io/hplush/slowreader:0.20261221.0@sha256:9c39fa28b026fe031b2d9e10f808a89fea99d15a2f418383f72bc56f910ecdae
     restart: on-failure
     depends_on:
       init:
